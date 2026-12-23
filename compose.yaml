@@ -24,7 +24,6 @@ services:
       - --mode=dev-container # single node, for local use only
       - --smp=1
       - --memory=1G
-      - --set=redpanda.auto_create_topics_enabled=false
     ports: ["127.0.0.1:19092:19092"]
     volumes: ["redpanda:/var/lib/redpanda/data"]
     healthcheck:

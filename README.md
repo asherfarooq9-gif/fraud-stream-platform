@@ -55,7 +55,7 @@ the consumers, monitoring and the test script all share two CPUs.
 
 Trained on the oldest 60% of payments, tuned on the next 20%, tested once on the newest 20%
 (56,746 payments, 74 frauds). The table is from my Windows PC. CI retrains on Linux and fails if PR-AUC or
-recall moves by more than 0.02; there XGBoost gets PR-AUC 0.791 and the same recall.
+recall moves by more than 0.02; there XGBoost gets PR-AUC 0.7915 and the same recall.
 
 | On the test part | XGBoost | Logistic regression | Amount only |
 |---|---|---|---|

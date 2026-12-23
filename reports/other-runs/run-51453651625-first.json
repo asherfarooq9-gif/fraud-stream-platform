@@ -1,0 +1,140 @@
+{
+  "machine": "2 CPUs, everything on one host",
+  "latency": {
+    "events": 6000,
+    "events_per_second_sent": 200,
+    "milliseconds": {
+      "p50": 3.0,
+      "p95": 55.0,
+      "p99": 70.0,
+      "max": 101.0
+    },
+    "stage_milliseconds": {
+      "whole_path": {
+        "p50": 4.2845,
+        "p95": 63.3282,
+        "p99": 92.8367
+      },
+      "redis_and_scoring_per_batch": {
+        "p50": 1.2004,
+        "p95": 2.4793,
+        "p99": 4.6782
+      },
+      "broker_write_request": {
+        "p50": 0.1275,
+        "p95": 0.2423,
+        "p99": 0.2525
+      }
+    },
+    "host_cpu_busy": 0.494,
+    "stalls": [
+      {
+        "at_second": 0.0,
+        "payments": 497,
+        "worst_ms": 71
+      },
+      {
+        "at_second": 3.2,
+        "payments": 1,
+        "worst_ms": 27
+      },
+      {
+        "at_second": 4.0,
+        "payments": 98,
+        "worst_ms": 101
+      },
+      {
+        "at_second": 7.1,
+        "payments": 35,
+        "worst_ms": 42
+      }
+    ]
+  },
+  "throughput": {
+    "backlog": 20000,
+    "seconds": 1.423,
+    "decisions_per_second": 14055
+  },
+  "crash": {
+    "kills": [
+      {
+        "sent": 4248,
+        "decided": 4203
+      },
+      {
+        "sent": 8498,
+        "decided": 8343
+      },
+      {
+        "sent": 12300,
+        "decided": 12268
+      },
+      {
+        "sent": 16605,
+        "decided": 16401
+      },
+      {
+        "sent": 20406,
+        "decided": 20319
+      },
+      {
+        "sent": 24679,
+        "decided": 24642
+      }
+    ],
+    "container_restarts": 6,
+    "duplicate_payments_sent": 1000,
+    "corrupt_messages_sent": 25,
+    "distinct_dead_letters": 25,
+    "events": 30000,
+    "missing": 0,
+    "conflicting": 0,
+    "repeated_copies": 1000
+  },
+  "redelivery": {
+    "payments": 57000,
+    "messages_stored": 58000,
+    "messages_processed_again": 58000,
+    "changed_decisions": 0
+  },
+  "redis_outage": {
+    "events_during_outage": 1000,
+    "degraded_decisions_during_outage": 1000,
+    "api_ready_during_outage": true,
+    "events_after_recovery": 500,
+    "degraded_decisions_after_recovery": 0,
+    "outage_decisions_changed_when_sent_again": 1000
+  },
+  "api": {
+    "status": 200,
+    "same_decision_as_stream": true,
+    "status_without_key": 401
+  },
+  "monitoring": {
+    "alerts_fired": [
+      "ConsumerCrashLoop",
+      "DeadLetters",
+      "DegradedMode"
+    ],
+    "targets_up": {
+      "api": 1,
+      "redpanda": 1,
+      "consumer": 2
+    },
+    "broker_lag_at_end": 0.0,
+    "grafana_dashboard_loaded": true
+  },
+  "checks": {
+    "every_event_has_a_decision": true,
+    "no_event_has_two_different_decisions": true,
+    "processing_everything_again_changes_nothing": true,
+    "every_kill_hit_a_running_stream": true,
+    "docker_restarted_the_consumer_each_time": true,
+    "corrupt_messages_are_in_the_dlq": true,
+    "scoring_continues_without_redis": true,
+    "full_mode_returns_after_the_outage": true,
+    "api_agrees_with_the_stream": true,
+    "api_needs_a_key": true,
+    "monitoring_sees_everything": true
+  }
+}

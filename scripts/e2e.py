@@ -141,6 +141,7 @@ def run_latency(seen: Observer, warm: list[Transaction], events: list[Transactio
         "events": len(events),
         "events_per_second_sent": LATENCY_RATE,
         "milliseconds": latency_ms(wanted, seen.payments, seen.decisions),
+        "repeated_copies": exactly_one_decision(wanted, seen.decisions)["repeated_copies"],
         "stage_milliseconds": stage_ms(LATENCY // LATENCY_RATE),
         "host_cpu_busy": busy,
         "stalls": stalls(wanted, seen.payments, seen.decisions),

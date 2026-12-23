@@ -81,6 +81,27 @@ jobs:
             "from pathlib import Path; from fraudstream.model import FraudModel; print(FraudModel.load(Path('models')).version)"
           docker image inspect -f '{{.Size}}' fraudstream:local
 
+  training:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { version: "${{ env.UV_VERSION }}", enable-cache: true }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/creditcard.pq
+          key: openml-1597-b7efcb35
+      - run: uv sync --locked
+      - name: How much training differs between systems, thread counts and seeds
+        run: uv run python scripts/platform_gap.py
+      - name: Model metrics can be reproduced from the raw data
+        run: uv run python scripts/check_reproducible.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: training-report, path: out/, if-no-files-found: ignore }
+
   end-to-end:
     needs: [lint, test, image]
     runs-on: ubuntu-24.04
@@ -101,12 +122,23 @@ jobs:
           load: true
           tags: fraudstream:local
           cache-from: type=gha
-      - name: Model metrics can be reproduced from the raw data
-        run: uv run python scripts/check_reproducible.py
       - name: Start the stack
         run: docker compose --env-file .env.example up -d --no-build
       - name: Kill consumers, stop Redis, and check every decision
-        run: uv run python scripts/e2e.py
+        run: uv run python scripts/e2e.py --report out/e2e.json
+      - name: The same again without a reset
+        run: uv run python scripts/e2e.py --report out/e2e-second-run.json
+      - name: Negative control - without deduplication the check must fail
+        run: |
+          docker compose --env-file .env.example -f compose.yaml -f tests/broken_dedup/compose.yaml \
+            up -d --no-build consumer
+          if uv run python scripts/e2e.py --report out/e2e-broken-dedup.json; then
+            echo "::error::the end-to-end check did not notice missing deduplication"; exit 1
+          fi
+          jq -e '.checks as $c | .crash.conflicting > 0 and .redelivery.changed_decisions > 0
+            and ($c.no_event_has_two_different_decisions | not)
+            and ($c.processing_everything_again_changes_nothing | not)
+            and $c.every_event_has_a_decision' out/e2e-broken-dedup.json
       - name: Logs
         if: failure()
         run: |
@@ -114,4 +146,4 @@ jobs:
           docker compose --env-file .env.example logs --no-color --tail 40
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: e2e-report, path: reports/e2e.json, if-no-files-found: ignore }
+        with: { name: e2e-report, path: out/, if-no-files-found: ignore }

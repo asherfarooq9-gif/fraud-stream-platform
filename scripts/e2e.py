@@ -1,7 +1,7 @@
 """End-to-end proof against the real stack. Linux only: it sends SIGKILL from the host with sudo.
 
 Start the stack with `docker compose up -d`, then run `python scripts/e2e.py`.
-Writes reports/e2e.json and exits with status 1 if any check fails.
+Writes out/e2e.json and exits with status 1 if any check fails. It can be run again without a reset.
 """
 
 import argparse
@@ -12,17 +12,14 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from confluent_kafka import Consumer, KafkaException, Producer, TopicPartition
+from timings import CpuMeter, Record, Records, http, latency_ms, query, stage_ms, stalls
 
 from fraudstream import data
 from fraudstream.replay import build_events, send
@@ -30,20 +27,10 @@ from fraudstream.schemas import Transaction
 
 BROKERS = "localhost:19092"
 API = "http://localhost:8000"
-PROMETHEUS = "http://localhost:9090"
 TOPICS = ("payments", "decisions", "payments.dlq")
 WARM_UP, LATENCY, BURST, CRASH, OUTAGE, RECOVERY = 1000, 6000, 20_000, 30_000, 1000, 500
 LATENCY_RATE, CRASH_RATE = 200, 1000
 KILLS, KILL_EVERY, DUPLICATES, CORRUPT = 6, 4000, 1000, 25
-
-
-@dataclass(frozen=True)
-class Record:
-    value: bytes
-    appended_ms: int  # stamped by the broker, so all times come from one clock
-
-
-Records = Mapping[str, Sequence[Record]]
 
 
 def exactly_one_decision(event_ids: Sequence[str], decisions: Records) -> dict[str, int]:
@@ -57,22 +44,26 @@ def exactly_one_decision(event_ids: Sequence[str], decisions: Records) -> dict[s
     }
 
 
-def latency_ms(ids: Sequence[str], payments: Records, decisions: Records) -> dict[str, float]:
-    waits = [decisions[e][0].appended_ms - payments[e][0].appended_ms for e in ids]
-    p50, p95, p99 = np.percentile(waits, [50, 95, 99])
-    return {"p50": float(p50), "p95": float(p95), "p99": float(p99), "max": float(max(waits))}
+def corrupt_payload(run_id: str, number: int) -> bytes:
+    """Broken JSON that names its run, so that an old dead letter cannot pass a new test."""
+    return f'{{"run": "{run_id}", "corrupt": {number}'.encode()
 
 
 class Observer:
-    """Reads all three topics from the beginning and remembers every record."""
+    """Reads all three topics from the beginning and remembers every record.
 
-    def __init__(self) -> None:
+    Payments and decisions carry the run in their event id. Dead letters of other runs are ignored.
+    """
+
+    def __init__(self, run_id: str, start: bool = True) -> None:
+        self._run = f'"{run_id}"'.encode()
         self.payments: dict[str, list[Record]] = defaultdict(list)
         self.decisions: dict[str, list[Record]] = defaultdict(list)
-        self.dead: list[bytes] = []
+        self.dead: set[bytes] = set()
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._read, daemon=True)
-        self._thread.start()
+        if start:
+            self._thread.start()
 
     def _read(self) -> None:
         consumer = Consumer({"bootstrap.servers": BROKERS, "group.id": "e2e-observer"})
@@ -80,13 +71,14 @@ class Observer:
         while not self._stop.is_set():
             for message in consumer.consume(1000, timeout=0.2):
                 if message.error() is None:
-                    self._remember(message)
+                    self.remember(message)
         consumer.close()
 
-    def _remember(self, message: Any) -> None:
+    def remember(self, message: Any) -> None:
         value = message.value() or b""
         if message.topic() == "payments.dlq":
-            self.dead.append(value)
+            if self._run in value:
+                self.dead.add(value)
             return
         target = self.payments if message.topic() == "payments" else self.decisions
         try:
@@ -116,22 +108,6 @@ def wait_for(what: str, ready: Callable[[], bool], timeout: float = 120) -> None
         time.sleep(0.5)
 
 
-def http(url: str, body: Any = None, key: str | None = None) -> tuple[int, Any]:
-    headers = {"Content-Type": "application/json"} | ({"X-API-Key": key} if key else {})
-    payload = None if body is None else json.dumps(body).encode()
-    try:
-        request = urllib.request.Request(url, payload, headers)
-        with urllib.request.urlopen(request, timeout=10) as response:
-            return response.status, json.load(response)
-    except urllib.error.HTTPError as error:
-        return error.code, None
-
-
-def query(expression: str) -> list[Any]:
-    url = f"{PROMETHEUS}/api/v1/query?" + urllib.parse.urlencode({"query": expression})
-    return list(http(url)[1]["data"]["result"])
-
-
 def consumers() -> list[str]:
     return compose("ps", "-aq", "consumer").split()
 
@@ -157,13 +133,17 @@ def ids(events: Sequence[Transaction]) -> list[str]:
 
 def run_latency(seen: Observer, warm: list[Transaction], events: list[Transaction]) -> Any:
     send(BROKERS, "payments", warm, LATENCY_RATE)
+    cpu = CpuMeter()
     send(BROKERS, "payments", events, LATENCY_RATE)
-    wanted = ids(events)
+    busy, wanted = cpu.busy(), ids(events)
     wait_for("latency phase", lambda: seen.decided(wanted) == len(wanted))
     return {
         "events": len(events),
         "events_per_second_sent": LATENCY_RATE,
         "milliseconds": latency_ms(wanted, seen.payments, seen.decisions),
+        "stage_milliseconds": stage_ms(LATENCY // LATENCY_RATE),
+        "host_cpu_busy": busy,
+        "stalls": stalls(wanted, seen.payments, seen.decisions),
     }
 
 
@@ -183,15 +163,15 @@ def run_throughput(seen: Observer, events: list[Transaction]) -> Any:
     }
 
 
-def send_corrupt() -> None:
+def send_corrupt(run_id: str) -> None:
     producer = Producer({"bootstrap.servers": BROKERS})
     for i in range(CORRUPT):
-        producer.produce("payments", key=f"bad-{i}", value=f'{{"corrupt": {i}'.encode())
+        producer.produce("payments", key=f"bad-{i}", value=corrupt_payload(run_id, i))
     if producer.flush(30):
         raise RuntimeError("corrupt messages were not delivered")
 
 
-def run_crash(seen: Observer, events: list[Transaction]) -> Any:
+def run_crash(seen: Observer, events: list[Transaction], run_id: str) -> Any:
     wanted, kills = ids(events), []
     sent = [0]
     # Upstream retries: the last DUPLICATES payments are sent again at the end.
@@ -202,7 +182,7 @@ def run_crash(seen: Observer, events: list[Transaction]) -> Any:
         kwargs={"on_sent": lambda n: sent.__setitem__(0, n)},
     )
     restarts_before = sum(int(inspect(c, ".RestartCount")) for c in consumers())
-    corrupter = threading.Thread(target=send_corrupt)
+    corrupter = threading.Thread(target=send_corrupt, args=(run_id,))
     sender.start()
     corrupter.start()
     for i in range(KILLS):
@@ -214,7 +194,7 @@ def run_crash(seen: Observer, events: list[Transaction]) -> Any:
     sender.join()
     corrupter.join()
     wait_for("crash phase", lambda: seen.decided(wanted) == len(wanted), 180)
-    wait_for("dead letters", lambda: len(set(seen.dead)) >= CORRUPT)
+    wait_for("dead letters", lambda: len(seen.dead) >= CORRUPT)
     time.sleep(5)  # let any late repeated copies arrive before judging
     restarts = sum(int(inspect(c, ".RestartCount")) for c in consumers()) - restarts_before
     return {
@@ -222,7 +202,7 @@ def run_crash(seen: Observer, events: list[Transaction]) -> Any:
         "container_restarts": restarts,
         "duplicate_payments_sent": DUPLICATES,
         "corrupt_messages_sent": CORRUPT,
-        "distinct_dead_letters": len(set(seen.dead)),
+        "distinct_dead_letters": len(seen.dead),
         **exactly_one_decision(wanted, seen.decisions),
     }
 
@@ -280,12 +260,22 @@ def run_outage(seen: Observer, during: list[Transaction], after: list[Transactio
     time.sleep(12)  # longer than the pause before the app tries Redis again
     send(BROKERS, "payments", after, LATENCY_RATE)
     wait_for("decisions after recovery", lambda: seen.decided(ids(after)) == len(after))
+    # Known limit: nothing was saved during the outage, so the same payments are decided anew.
+    send(BROKERS, "payments", during, LATENCY_RATE)
+    again = ids(during)
+    wait_for(
+        "outage payments sent again",
+        lambda: exactly_one_decision(again, seen.decisions)["repeated_copies"] >= len(again),
+    )
     return {
         "events_during_outage": len(during),
         "degraded_decisions_during_outage": degraded_count(seen, ids(during)),
         "api_ready_during_outage": api_status == 200 and api_body["degraded"],
         "events_after_recovery": len(after),
         "degraded_decisions_after_recovery": degraded_count(seen, ids(after)),
+        "outage_decisions_changed_when_sent_again": exactly_one_decision(again, seen.decisions)[
+            "conflicting"
+        ],
     }
 
 
@@ -300,7 +290,7 @@ def run_api(seen: Observer, streamed: Transaction, key: str) -> Any:
     }
 
 
-def run_monitoring(grafana_password: str) -> Any:
+def run_monitoring(grafana_password: str, seconds: int) -> Any:
     wait_for("both consumers in Prometheus", lambda: len(query('up{job="consumer"} == 1')) == 2)
     wait_for("broker lag in Prometheus", lambda: bool(query("fraudstream:broker_lag")))
     login = f"admin:{grafana_password}"
@@ -309,7 +299,11 @@ def run_monitoring(grafana_password: str) -> Any:
         check=False,
         capture_output=True,
     )
+    fired = query(
+        f'count by (alertname) (max_over_time(ALERTS{{alertstate="firing"}}[{seconds}s]))'
+    )
     return {
+        "alerts_fired": sorted(r["metric"]["alertname"] for r in fired),
         "targets_up": {r["metric"]["job"]: int(r["value"][1]) for r in query("sum by(job)(up)")},
         "broker_lag_at_end": float(query("fraudstream:broker_lag")[0]["value"][1]),
         "grafana_dashboard_loaded": dashboard.returncode == 0,
@@ -341,7 +335,7 @@ def verdicts(r: dict[str, Any]) -> dict[str, bool]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--report", type=Path, default=Path("reports/e2e.json"))
+    parser.add_argument("--report", type=Path, default=Path("out/e2e.json"))
     args = parser.parse_args()
     env = dict(
         line.split("=", 1)
@@ -351,21 +345,23 @@ def main() -> int:
     test_part = data.time_split(data.load(data.download())).test
     sizes = (WARM_UP, LATENCY, BURST, CRASH, OUTAGE, RECOVERY)
     # A new run id each time: payment ids from an earlier run would already be decided.
-    events = build_events(test_part, sum(sizes), f"e2e-{int(time.time())}", seed=7)
+    run_id, started = f"e2e-{int(time.time())}", time.monotonic()
+    events = build_events(test_part, sum(sizes), run_id, seed=7)
     cuts = np.cumsum((0, *sizes))
     warm, latency, burst, crash, during, after = (events[a:b] for a, b in itertools.pairwise(cuts))
     wait_for("healthy consumers", consumers_healthy)
-    seen = Observer()
+    seen = Observer(run_id)
     result: dict[str, Any] = {"machine": f"{os.cpu_count()} CPUs, everything on one host"}
     result["latency"] = run_latency(seen, warm, latency)
     result["throughput"] = run_throughput(seen, burst)
-    result["crash"] = run_crash(seen, crash)
+    result["crash"] = run_crash(seen, crash, run_id)
     result["redelivery"] = run_redelivery(seen, ids([*warm, *latency, *burst, *crash]))
     result["redis_outage"] = run_outage(seen, during, after)
     result["api"] = run_api(seen, crash[0], env["API_KEY"])
-    result["monitoring"] = run_monitoring(env["GRAFANA_PASSWORD"])
+    result["monitoring"] = run_monitoring(env["GRAFANA_PASSWORD"], int(time.monotonic() - started))
     seen.close()
     result["checks"] = verdicts(result)
+    args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))
     return 0 if all(result["checks"].values()) else 1

@@ -1,0 +1,5 @@
+# Used only by the negative control in CI, on top of compose.yaml.
+services:
+  consumer:
+    command: ["python", "/broken/run.py"]
+    volumes: ["./tests/broken_dedup:/broken:ro"]

@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from confluent_kafka import Consumer, Producer, TopicPartition
+from confluent_kafka import Consumer, KafkaException, Producer, TopicPartition
 
 from fraudstream import data
 from fraudstream.replay import build_events, send
@@ -223,6 +223,41 @@ def run_crash(seen: Observer, events: list[Transaction]) -> Any:
     }
 
 
+def rewind_group() -> bool:
+    """Set the consumers' committed position back to zero. Kafka refuses while any is a member."""
+    consumer = Consumer({"bootstrap.servers": BROKERS, "group.id": "fraud-scorer"})
+    try:
+        start = [TopicPartition("payments", p, 0) for p in range(6)]
+        return all(tp.error is None for tp in consumer.commit(offsets=start, asynchronous=False))
+    except KafkaException:
+        return False
+    finally:
+        consumer.close()
+
+
+def run_redelivery(seen: Observer, wanted: list[str]) -> Any:
+    """Published but not committed: the state left by a crash between those two steps.
+
+    A random SIGKILL rarely lands in that short window, so this creates it for every payment.
+    Decisions contain the time they were made, so deciding again would change the bytes.
+    """
+    before = exactly_one_decision(wanted, seen.decisions)["repeated_copies"]
+    compose("stop", "consumer")
+    wait_for("the consumer group to be empty", rewind_group)
+    compose("start", "consumer")
+    expected = before + len(wanted)
+    wait_for(
+        "every payment to be processed again",
+        lambda: exactly_one_decision(wanted, seen.decisions)["repeated_copies"] >= expected,
+        180,
+    )
+    after = exactly_one_decision(wanted, seen.decisions)
+    return {
+        "payments_processed_again": after["repeated_copies"] - before,
+        "changed_decisions": after["conflicting"],
+    }
+
+
 def degraded_count(seen: Observer, wanted: list[str]) -> int:
     return sum(json.loads(seen.decisions[e][0].value)["degraded"] for e in wanted)
 
@@ -278,6 +313,8 @@ def verdicts(r: dict[str, Any]) -> dict[str, bool]:
     return {
         "every_event_has_a_decision": crash["missing"] == 0,
         "no_event_has_two_different_decisions": crash["conflicting"] == 0,
+        "processing_everything_again_changes_nothing": r["redelivery"]["changed_decisions"] == 0
+        and r["redelivery"]["payments_processed_again"] >= WARM_UP + LATENCY + BURST + CRASH,
         "every_kill_hit_a_running_stream": len(crash["kills"]) == KILLS
         and all(k["sent"] < CRASH for k in crash["kills"]),
         "docker_restarted_the_consumer_each_time": crash["container_restarts"] == KILLS,
@@ -314,6 +351,7 @@ def main() -> int:
     result["latency"] = run_latency(seen, warm, latency)
     result["throughput"] = run_throughput(seen, burst)
     result["crash"] = run_crash(seen, crash)
+    result["redelivery"] = run_redelivery(seen, ids([*warm, *latency, *burst, *crash]))
     result["redis_outage"] = run_outage(seen, during, after)
     result["api"] = run_api(seen, crash[0], env["API_KEY"])
     result["monitoring"] = run_monitoring(env["GRAFANA_PASSWORD"])

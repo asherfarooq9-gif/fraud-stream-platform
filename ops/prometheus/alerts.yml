@@ -19,6 +19,23 @@ groups:
         for: 1m
         labels: { severity: critical }
         annotations: { summary: "{{ $value }} payments are waiting for a decision" }
+      # A batch that always fails is never committed. Broker numbers show that even if the
+      # consumer dies too quickly to be scraped, and even if only a few payments are waiting.
+      - alert: PartitionStuck
+        expr: |
+          max by (redpanda_topic, redpanda_partition) (redpanda_kafka_max_offset{redpanda_topic="payments"})
+          - on (redpanda_topic, redpanda_partition)
+          max by (redpanda_topic, redpanda_partition) (redpanda_kafka_consumer_group_committed_offset{redpanda_group="fraud-scorer", redpanda_topic="payments"})
+          > 0
+          and on (redpanda_topic, redpanda_partition)
+          max by (redpanda_topic, redpanda_partition) (changes(redpanda_kafka_consumer_group_committed_offset{redpanda_group="fraud-scorer", redpanda_topic="payments"}[2m])) == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "Partition {{ $labels.redpanda_partition }} has waiting payments but no progress" }
+      - alert: ConsumerCrashLoop
+        expr: sum(changes(process_start_time_seconds{job="consumer"}[10m])) >= 3
+        labels: { severity: critical }
+        annotations: { summary: "Consumers restarted {{ $value }} times in 10 minutes" }
       - alert: SlowDecisions
         expr: histogram_quantile(0.99, sum by (le) (rate(fraudstream_end_to_end_seconds_bucket[5m]))) > 1
         for: 2m

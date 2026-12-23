@@ -21,15 +21,51 @@ tests:
         exp_alerts:
           - exp_labels: { severity: critical }
             exp_annotations: { summary: "No consumer is running; payments are queueing in Kafka" }
+  - name: five poison payments in a row keep crashing the consumer
+    interval: 15s
+    input_series:
+      # Partition 0 holds the poison: 7 payments wait and nothing is committed. Partition 1 is fine.
+      - series: 'redpanda_kafka_max_offset{redpanda_topic="payments",redpanda_partition="0"}'
+        values: "1007+0x40"
+      - series: 'redpanda_kafka_consumer_group_committed_offset{redpanda_group="fraud-scorer",redpanda_topic="payments",redpanda_partition="0"}'
+        values: "1000+0x40"
+      - series: 'redpanda_kafka_max_offset{redpanda_topic="payments",redpanda_partition="1"}'
+        values: "1007+10x40"
+      - series: 'redpanda_kafka_consumer_group_committed_offset{redpanda_group="fraud-scorer",redpanda_topic="payments",redpanda_partition="1"}'
+        values: "1000+10x40"
+      # Each new start time is a restart; "_" is a scrape that found the process dead.
+      - series: 'process_start_time_seconds{job="consumer",instance="a"}'
+        values: "100 _ 130 _ _ 175 _ _ _ 235 235 235 235 235 235 235 235"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ConsumerCrashLoop
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ConsumerCrashLoop
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: "Consumers restarted 3 times in 10 minutes" }
+      - eval_time: 4m
+        alertname: PartitionStuck
+        exp_alerts:
+          - exp_labels: { severity: critical, redpanda_topic: payments, redpanda_partition: "0" }
+            exp_annotations: { summary: "Partition 0 has waiting payments but no progress" }
+      - { eval_time: 4m, alertname: ConsumerLagHigh, exp_alerts: [] }
   - name: healthy system raises nothing
     interval: 15s
     input_series:
+      # An idle partition: no commits for minutes, but nothing is waiting either.
+      - { series: 'redpanda_kafka_max_offset{redpanda_topic="payments",redpanda_partition="0"}', values: "500x20" }
+      - { series: 'redpanda_kafka_consumer_group_committed_offset{redpanda_group="fraud-scorer",redpanda_topic="payments",redpanda_partition="0"}', values: "500x20" }
+      - { series: 'process_start_time_seconds{job="consumer",instance="a"}', values: "100x20" }
       - { series: 'up{job="consumer",instance="a"}', values: "1x20" }
       - { series: 'fraudstream_redis_up{job="consumer"}', values: "1x20" }
       - { series: 'fraudstream_dead_letters_total{kind="invalid"}', values: "3x20" }
       - { series: 'fraudstream_feature_psi{feature="V1"}', values: "0.1x20" }
     alert_rule_test:
       - { eval_time: 4m, alertname: NoConsumerRunning, exp_alerts: [] }
+      - { eval_time: 4m, alertname: PartitionStuck, exp_alerts: [] }
+      - { eval_time: 4m, alertname: ConsumerCrashLoop, exp_alerts: [] }
       - { eval_time: 4m, alertname: DegradedMode, exp_alerts: [] }
       - { eval_time: 4m, alertname: DeadLetters, exp_alerts: [] }
       - { eval_time: 4m, alertname: FeatureDrift, exp_alerts: [] }

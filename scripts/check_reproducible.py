@@ -8,7 +8,7 @@ from pathlib import Path
 from fraudstream import data
 from fraudstream.train import train_and_report
 
-TOLERANCE = 0.02  # another operating system or CPU may build slightly different trees
+TOLERANCE = 1e-6  # training is deterministic; this only covers floating-point libraries
 
 
 def main() -> int:
@@ -19,17 +19,15 @@ def main() -> int:
     same_split = again["split"] == committed["split"]
     close = True
     for name, metrics in committed["test"].items():
-        for path in (("pr_auc",), ("at_fpr_budget", "recall")):
+        for path in (("pr_auc",), ("at_fpr_budget", "recall"), ("at_cost_threshold", "recall")):
             old, new = metrics, again["test"][name]
             for part in path:
                 old, new = old[part], new[part]
             close &= abs(old - new) <= TOLERANCE
             print(f"{name} {'.'.join(path)}: committed {old:.4f}, retrained {new:.4f}")
-    print(
-        f"same split: {same_split}, same model file: "
-        f"{again['model_version'] == committed['model_version']}"
-    )
-    return 0 if same_split and close else 1
+    same_model = again["model_version"] == committed["model_version"]
+    print(f"same split: {same_split}, same model file: {same_model}")
+    return 0 if same_split and same_model and close else 1
 
 
 if __name__ == "__main__":

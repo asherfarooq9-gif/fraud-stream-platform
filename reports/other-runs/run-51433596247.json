@@ -1,0 +1,94 @@
+{
+  "machine": "2 CPUs, everything on one host",
+  "latency": {
+    "events": 6000,
+    "events_per_second_sent": 200,
+    "milliseconds": {
+      "p50": 4.0,
+      "p95": 142.05000000000018,
+      "p99": 463.02000000000044,
+      "max": 555.0
+    }
+  },
+  "throughput": {
+    "backlog": 20000,
+    "seconds": 2.124,
+    "decisions_per_second": 9416
+  },
+  "crash": {
+    "kills": [
+      {
+        "sent": 4218,
+        "decided": 4065
+      },
+      {
+        "sent": 8704,
+        "decided": 8624
+      },
+      {
+        "sent": 12481,
+        "decided": 12250
+      },
+      {
+        "sent": 16810,
+        "decided": 16779
+      },
+      {
+        "sent": 20634,
+        "decided": 20470
+      },
+      {
+        "sent": 24356,
+        "decided": 24321
+      }
+    ],
+    "container_restarts": 6,
+    "duplicate_payments_sent": 1000,
+    "corrupt_messages_sent": 25,
+    "distinct_dead_letters": 25,
+    "events": 30000,
+    "missing": 0,
+    "conflicting": 0,
+    "repeated_copies": 1000
+  },
+  "redelivery": {
+    "payments": 57000,
+    "messages_stored": 58000,
+    "messages_processed_again": 58000,
+    "changed_decisions": 0
+  },
+  "redis_outage": {
+    "events_during_outage": 1000,
+    "degraded_decisions_during_outage": 1000,
+    "api_ready_during_outage": true,
+    "events_after_recovery": 500,
+    "degraded_decisions_after_recovery": 0
+  },
+  "api": {
+    "status": 200,
+    "same_decision_as_stream": true,
+    "status_without_key": 401
+  },
+  "monitoring": {
+    "targets_up": {
+      "redpanda": 1,
+      "api": 1,
+      "consumer": 2
+    },
+    "broker_lag_at_end": 0.0,
+    "grafana_dashboard_loaded": true
+  },
+  "checks": {
+    "every_event_has_a_decision": true,
+    "no_event_has_two_different_decisions": true,
+    "processing_everything_again_changes_nothing": true,
+    "every_kill_hit_a_running_stream": true,
+    "docker_restarted_the_consumer_each_time": true,
+    "corrupt_messages_are_in_the_dlq": true,
+    "scoring_continues_without_redis": true,
+    "full_mode_returns_after_the_outage": true,
+    "api_agrees_with_the_stream": true,
+    "api_needs_a_key": true,
+    "monitoring_sees_everything": true
+  }
+}

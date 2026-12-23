@@ -1,8 +1,8 @@
-"""Why does the same training code give another model elsewhere, and does it matter?
+"""Why did the same training code give another model elsewhere, and does it matter?
 
-Trains with different thread counts, without random row/column sampling, and with ten other
-seeds. Run it on two systems and compare the files. The seeds only describe noise: none of them
-is ever selected.
+Trains as shipped (no random sampling), then with the row/column sampling used earlier, at
+different thread counts and seeds. Run it on two systems and compare the files. These runs only
+describe noise: none of them is ever selected.
 """
 
 import hashlib
@@ -18,6 +18,8 @@ from fraudstream import data
 from fraudstream import evaluate as ev
 from fraudstream.model import FEATURES
 from fraudstream.train import MAX_FPR, PARAMS, fit_xgboost
+
+SAMPLING = {"subsample": 0.8, "colsample_bytree": 0.8}
 
 
 def measure(split: data.Split, changes: dict[str, Any]) -> dict[str, Any]:
@@ -39,16 +41,13 @@ def measure(split: data.Split, changes: dict[str, Any]) -> dict[str, Any]:
 
 def main() -> None:
     split = data.time_split(data.load(data.download()))
-    seeds = [measure(split, {"seed": s}) for s in range(100, 110)]
+    seeds = [measure(split, {**SAMPLING, "seed": s}) for s in range(100, 110)]
     values = [s["pr_auc"] for s in seeds]
     report = {
         "system": platform.system(),
         "as_shipped": measure(split, {}),
-        "by_threads": {n: measure(split, {"nthread": n}) for n in (1, 2, 4)},
-        "one_thread_without_sampling": measure(
-            split, {"nthread": 1, "subsample": 1.0, "colsample_bytree": 1.0}
-        ),
-        "ten_other_seeds": {
+        "sampling_by_threads": {n: measure(split, {**SAMPLING, "nthread": n}) for n in (1, 2, 4)},
+        "sampling_with_ten_seeds": {
             "pr_auc_min": min(values),
             "pr_auc_max": max(values),
             "pr_auc_std": float(np.std(values, ddof=1)),

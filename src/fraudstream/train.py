@@ -27,15 +27,16 @@ EARLY_STOPPING_SHARE = 0.2
 PARITY_ROWS = 64
 MAX_FPR = 0.001  # budget: at most 1 in 1,000 genuine payments is flagged
 REVIEW_COST = 5.0  # ASSUMPTION: cost of one manual review, in the dataset's currency
+# No random row or column sampling, and one thread: the same data then gives the same model on
+# Windows and Linux. With sampling it did not (reports/platform-*.json).
 PARAMS: dict[str, Any] = {
     "objective": "binary:logistic",
     "eval_metric": "aucpr",
     "tree_method": "hist",
     "max_depth": 4,
     "learning_rate": 0.05,
-    "subsample": 0.8,
-    "colsample_bytree": 0.8,
     "min_child_weight": 2,
+    "nthread": 1,
     "seed": SEED,
 }
 

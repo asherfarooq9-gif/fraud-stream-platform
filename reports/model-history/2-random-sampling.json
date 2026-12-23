@@ -1,0 +1,241 @@
+{
+  "model_version": "xgb-05583b4d9411",
+  "dataset_sha256": "b7efcb35a428bbe22347a05d2437d9177bab07ce61e51214a17bec584ad9496d",
+  "served_operating_point": {
+    "model": "xgboost",
+    "threshold": 0.38623639941215515,
+    "recall": 0.6486486486486487,
+    "recall_95ci": [
+      0.5405405405405406,
+      0.7432432432432432
+    ],
+    "precision": 0.9411764705882353,
+    "realised_fpr": 5.293619424054207e-05,
+    "flagged": 51,
+    "frauds_caught": 48,
+    "cost": 4489.33,
+    "cost_95ci": [
+      1750.48325,
+      8513.666
+    ]
+  },
+  "xgboost_minus_logistic_regression": {
+    "pr_auc": {
+      "difference": 0.06212144452223667,
+      "95ci": [
+        0.017268660293735607,
+        0.10689687702913457
+      ],
+      "includes_zero": false
+    },
+    "recall_at_fpr_budget": {
+      "difference": 0.0,
+      "95ci": [
+        -0.05439189189189188,
+        0.06756756756756754
+      ],
+      "includes_zero": true
+    },
+    "recall_at_cost_threshold": {
+      "difference": -0.08108108108108103,
+      "95ci": [
+        -0.17567567567567566,
+        0.0
+      ],
+      "includes_zero": true
+    },
+    "cost_at_cost_threshold": {
+      "difference": 1338.0699999999997,
+      "95ci": [
+        -164.18200000000007,
+        3886.9429999999998
+      ],
+      "includes_zero": true
+    }
+  },
+  "max_fpr_budget": 0.001,
+  "review_cost_assumption": 5.0,
+  "split": {
+    "train": {
+      "rows": 170235,
+      "frauds": 342,
+      "time_from": 0.0,
+      "time_to": 120392.0
+    },
+    "validation": {
+      "rows": 56745,
+      "frauds": 57,
+      "time_from": 120393.0,
+      "time_to": 145233.0
+    },
+    "test": {
+      "rows": 56746,
+      "frauds": 74,
+      "time_from": 145234.0,
+      "time_to": 172792.0
+    }
+  },
+  "thresholds": {
+    "xgboost": {
+      "fpr_budget": 0.07119987159967422,
+      "cost": 0.38623639941215515
+    },
+    "logistic_regression": {
+      "fpr_budget": 0.04681223690571086,
+      "cost": 0.10537163866968283
+    },
+    "amount_only": {
+      "fpr_budget": 3492.39,
+      "cost": 1335.0
+    }
+  },
+  "test": {
+    "xgboost": {
+      "pr_auc": 0.7581609927760568,
+      "pr_auc_95ci": [
+        0.6660558041684669,
+        0.8395182019221593
+      ],
+      "at_fpr_budget": {
+        "recall": 0.7567567567567568,
+        "realised_fpr": 0.0009175607001693959
+      },
+      "at_cost_threshold": {
+        "recall": 0.6486486486486487,
+        "realised_fpr": 5.293619424054207e-05,
+        "flagged": 51,
+        "cost": 4489.33
+      }
+    },
+    "logistic_regression": {
+      "pr_auc": 0.6960395482538201,
+      "pr_auc_95ci": [
+        0.5975068008261574,
+        0.7881494178018627
+      ],
+      "at_fpr_budget": {
+        "recall": 0.7567567567567568,
+        "realised_fpr": 0.0009352060982495765
+      },
+      "at_cost_threshold": {
+        "recall": 0.7297297297297297,
+        "realised_fpr": 0.00045878035008469793,
+        "flagged": 80,
+        "cost": 3151.26
+      }
+    },
+    "amount_only": {
+      "pr_auc": 0.0014510005233919045,
+      "pr_auc_95ci": [
+        0.0010583828393033576,
+        0.0028819396869788905
+      ],
+      "at_fpr_budget": {
+        "recall": 0.0,
+        "realised_fpr": 0.00044113495200451725
+      },
+      "at_cost_threshold": {
+        "recall": 0.013513513513513514,
+        "realised_fpr": 0.004852484472049689,
+        "flagged": 276,
+        "cost": 7602.739999999999
+      }
+    }
+  },
+  "test_cost_if_nothing_is_flagged": 7727.67,
+  "test_calibration": {
+    "xgboost": {
+      "brier": 0.0005425479009000425,
+      "ece": 0.0007534511772992135,
+      "expected_frauds": 83.81158839398995,
+      "actual_frauds": 74,
+      "bins": [
+        {
+          "from": 0.0,
+          "to": 0.001,
+          "count": 53162,
+          "mean_predicted": 0.000626076228330491,
+          "observed_rate": 0.00013167299951092885
+        },
+        {
+          "from": 0.001,
+          "to": 0.01,
+          "count": 3377,
+          "mean_predicted": 0.001721052538242543,
+          "observed_rate": 0.00207284572105419
+        },
+        {
+          "from": 0.01,
+          "to": 0.1,
+          "count": 119,
+          "mean_predicted": 0.03840657031680105,
+          "observed_rate": 0.04201680672268908
+        },
+        {
+          "from": 0.1,
+          "to": 0.5,
+          "count": 42,
+          "mean_predicted": 0.21511591598391533,
+          "observed_rate": 0.2857142857142857
+        },
+        {
+          "from": 0.5,
+          "to": 0.9,
+          "count": 46,
+          "mean_predicted": 0.6763234604959902,
+          "observed_rate": 0.9347826086956522
+        }
+      ]
+    },
+    "logistic_regression": {
+      "brier": 0.0006578198635864229,
+      "ece": 0.0007002564229826385,
+      "expected_frauds": 89.96974597927674,
+      "actual_frauds": 74,
+      "bins": [
+        {
+          "from": 0.0,
+          "to": 0.001,
+          "count": 48125,
+          "mean_predicted": 0.0002603280273289066,
+          "observed_rate": 0.00012467532467532467
+        },
+        {
+          "from": 0.001,
+          "to": 0.01,
+          "count": 8236,
+          "mean_predicted": 0.002419234634670674,
+          "observed_rate": 0.0006070908207867897
+        },
+        {
+          "from": 0.01,
+          "to": 0.1,
+          "count": 302,
+          "mean_predicted": 0.02244337149470611,
+          "observed_rate": 0.029801324503311258
+        },
+        {
+          "from": 0.1,
+          "to": 0.5,
+          "count": 31,
+          "mean_predicted": 0.2044709454500232,
+          "observed_rate": 0.5161290322580645
+        },
+        {
+          "from": 0.5,
+          "to": 0.9,
+          "count": 24,
+          "mean_predicted": 0.70403655590176,
+          "observed_rate": 0.4583333333333333
+        },
+        {
+          "from": 0.9,
+          "to": 1.0,
+          "count": 28,
+          "mean_predicted": 0.9822595846761153,
+          "observed_rate": 0.9642857142857143
+        }
+      ]
+    }
+  }
+}

@@ -1,6 +1,7 @@
 """Metrics for a rare-event classifier. A payment is flagged when score >= threshold."""
 
 import itertools
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -16,18 +17,36 @@ def pr_auc(y: IntArray, scores: FloatArray) -> float:
     return float(average_precision_score(y, scores))
 
 
-def pr_auc_interval(
-    y: IntArray, scores: FloatArray, rounds: int = 1000, seed: int = 7
+def bootstrap_interval(
+    y: IntArray, statistic: Callable[[IntArray], float], rounds: int = 1000, seed: int = 7
 ) -> tuple[float, float]:
-    """95% percentile bootstrap. Resamples each class separately, so fraud count stays fixed."""
+    """95% percentile bootstrap. `statistic` gets the row numbers of one resample.
+
+    Each class is resampled separately, so the fraud count stays fixed. Models and thresholds
+    are not refitted, so the interval covers the luck of the test sample and nothing else.
+    """
     rng = np.random.default_rng(seed)
     fraud, legit = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
     values = []
     for _ in range(rounds):
         idx = np.concatenate([rng.choice(fraud, len(fraud)), rng.choice(legit, len(legit))])
-        values.append(pr_auc(y[idx], scores[idx]))
+        values.append(statistic(idx))
     low, high = np.quantile(values, [0.025, 0.975])
     return float(low), float(high)
+
+
+def pr_auc_interval(y: IntArray, scores: FloatArray, rounds: int = 1000) -> tuple[float, float]:
+    return bootstrap_interval(y, lambda i: pr_auc(y[i], scores[i]), rounds)
+
+
+def paired_difference(y: IntArray, difference: Callable[[IntArray], float]) -> dict[str, Any]:
+    """Both models are measured on the same resampled payments, so shared luck cancels out."""
+    low, high = bootstrap_interval(y, difference)
+    return {
+        "difference": difference(np.arange(len(y))),
+        "95ci": [low, high],
+        "includes_zero": low <= 0 <= high,
+    }
 
 
 def recall_and_fpr(y: IntArray, scores: FloatArray, threshold: float) -> tuple[float, float]:

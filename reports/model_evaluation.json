@@ -1,6 +1,58 @@
 {
-  "model_version": "xgb-13e1f44b038e",
+  "model_version": "xgb-05583b4d9411",
   "dataset_sha256": "b7efcb35a428bbe22347a05d2437d9177bab07ce61e51214a17bec584ad9496d",
+  "served_operating_point": {
+    "model": "xgboost",
+    "threshold": 0.38623639941215515,
+    "recall": 0.6486486486486487,
+    "recall_95ci": [
+      0.5405405405405406,
+      0.7432432432432432
+    ],
+    "precision": 0.9411764705882353,
+    "realised_fpr": 5.293619424054207e-05,
+    "flagged": 51,
+    "frauds_caught": 48,
+    "cost": 4489.33,
+    "cost_95ci": [
+      1750.48325,
+      8513.666
+    ]
+  },
+  "xgboost_minus_logistic_regression": {
+    "pr_auc": {
+      "difference": 0.06212144452223667,
+      "95ci": [
+        0.017268660293735607,
+        0.10689687702913457
+      ],
+      "includes_zero": false
+    },
+    "recall_at_fpr_budget": {
+      "difference": 0.0,
+      "95ci": [
+        -0.05439189189189188,
+        0.06756756756756754
+      ],
+      "includes_zero": true
+    },
+    "recall_at_cost_threshold": {
+      "difference": -0.08108108108108103,
+      "95ci": [
+        -0.17567567567567566,
+        0.0
+      ],
+      "includes_zero": true
+    },
+    "cost_at_cost_threshold": {
+      "difference": 1338.0699999999997,
+      "95ci": [
+        -164.18200000000007,
+        3886.9429999999998
+      ],
+      "includes_zero": true
+    }
+  },
   "max_fpr_budget": 0.001,
   "review_cost_assumption": 5.0,
   "split": {
@@ -25,8 +77,8 @@
   },
   "thresholds": {
     "xgboost": {
-      "fpr_budget": 0.04827006906270981,
-      "cost": 0.44547921419143677
+      "fpr_budget": 0.07119987159967422,
+      "cost": 0.38623639941215515
     },
     "logistic_regression": {
       "fpr_budget": 0.04681223690571086,
@@ -39,20 +91,20 @@
   },
   "test": {
     "xgboost": {
-      "pr_auc": 0.7977250447627371,
+      "pr_auc": 0.7581609927760568,
       "pr_auc_95ci": [
-        0.7149109393357932,
-        0.8772130985675956
+        0.6660558041684669,
+        0.8395182019221593
       ],
       "at_fpr_budget": {
-        "recall": 0.8108108108108109,
-        "realised_fpr": 0.0009704968944099379
+        "recall": 0.7567567567567568,
+        "realised_fpr": 0.0009175607001693959
       },
       "at_cost_threshold": {
-        "recall": 0.7297297297297297,
-        "realised_fpr": 7.058159232072275e-05,
-        "flagged": 58,
-        "cost": 3929.2000000000003
+        "recall": 0.6486486486486487,
+        "realised_fpr": 5.293619424054207e-05,
+        "flagged": 51,
+        "cost": 4489.33
       }
     },
     "logistic_regression": {
@@ -93,52 +145,45 @@
   "test_cost_if_nothing_is_flagged": 7727.67,
   "test_calibration": {
     "xgboost": {
-      "brier": 0.00040418401258200307,
-      "ece": 0.00020908331962558188,
-      "expected_frauds": 73.19318806775755,
+      "brier": 0.0005425479009000425,
+      "ece": 0.0007534511772992135,
+      "expected_frauds": 83.81158839398995,
       "actual_frauds": 74,
       "bins": [
         {
           "from": 0.0,
           "to": 0.001,
-          "count": 54730,
-          "mean_predicted": 0.00013115099653072127,
-          "observed_rate": 0.00014617211766855472
+          "count": 53162,
+          "mean_predicted": 0.000626076228330491,
+          "observed_rate": 0.00013167299951092885
         },
         {
           "from": 0.001,
           "to": 0.01,
-          "count": 1772,
-          "mean_predicted": 0.0023241472960965873,
-          "observed_rate": 0.003386004514672686
+          "count": 3377,
+          "mean_predicted": 0.001721052538242543,
+          "observed_rate": 0.00207284572105419
         },
         {
           "from": 0.01,
           "to": 0.1,
-          "count": 154,
-          "mean_predicted": 0.02837325893221544,
-          "observed_rate": 0.006493506493506494
+          "count": 119,
+          "mean_predicted": 0.03840657031680105,
+          "observed_rate": 0.04201680672268908
         },
         {
           "from": 0.1,
           "to": 0.5,
-          "count": 34,
-          "mean_predicted": 0.239983329001595,
-          "observed_rate": 0.17647058823529413
+          "count": 42,
+          "mean_predicted": 0.21511591598391533,
+          "observed_rate": 0.2857142857142857
         },
         {
           "from": 0.5,
           "to": 0.9,
-          "count": 23,
-          "mean_predicted": 0.7934918144474858,
-          "observed_rate": 0.8695652173913043
-        },
-        {
-          "from": 0.9,
-          "to": 1.0,
-          "count": 33,
-          "mean_predicted": 0.9429599462133466,
-          "observed_rate": 1.0
+          "count": 46,
+          "mean_predicted": 0.6763234604959902,
+          "observed_rate": 0.9347826086956522
         }
       ]
     },

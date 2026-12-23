@@ -1,6 +1,6 @@
 {
-  "version": "xgb-13e1f44b038e",
-  "model_sha256": "13e1f44b038e4ab5a803be0e9cb089a0b2d4fd08e377cb4be96c2b75f3ce978b",
+  "version": "xgb-05583b4d9411",
+  "model_sha256": "05583b4d9411dd8cab5777fcc6c79eb7a82c1861c13f2d535865533429bf4b3e",
   "dataset_sha256": "b7efcb35a428bbe22347a05d2437d9177bab07ce61e51214a17bec584ad9496d",
   "features": [
     "V1",
@@ -33,7 +33,7 @@
     "V28",
     "Amount"
   ],
-  "threshold": 0.44547921419143677,
+  "threshold": 0.38623639941215515,
   "params": {
     "objective": "binary:logistic",
     "eval_metric": "aucpr",
@@ -45,7 +45,7 @@
     "min_child_weight": 2,
     "seed": 7
   },
-  "trees": 134,
+  "trees": 27,
   "drift": {
     "edges": [
       [

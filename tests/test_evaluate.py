@@ -63,3 +63,15 @@ def test_bootstrap_interval_contains_the_point_estimate() -> None:
     low, high = ev.pr_auc_interval(y, s, rounds=100)
 
     assert 0 <= low < ev.pr_auc(y, s) < high <= 1
+
+
+def test_paired_interval_excludes_zero_only_when_one_side_is_really_better() -> None:
+    rng = np.random.default_rng(5)
+    y = np.array([1] * 60 + [0] * 600)
+    good, same = y + rng.normal(0, 0.3, 660), rng.random(660)
+
+    better = ev.paired_difference(y, lambda i: ev.pr_auc(y[i], good[i]) - ev.pr_auc(y[i], same[i]))
+    equal = ev.paired_difference(y, lambda i: ev.pr_auc(y[i], same[i]) - ev.pr_auc(y[i], same[i]))
+
+    assert better["95ci"][0] > 0 and not better["includes_zero"]
+    assert equal["includes_zero"]

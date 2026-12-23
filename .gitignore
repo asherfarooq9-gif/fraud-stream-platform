@@ -10,3 +10,4 @@ coverage.xml
 data/*.pq
 data/*.part
 dist/
+out/

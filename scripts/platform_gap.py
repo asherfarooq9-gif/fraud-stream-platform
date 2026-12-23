@@ -1,7 +1,8 @@
 """Why does the same training code give another model elsewhere, and does it matter?
 
-Trains with different thread counts, without random row/column sampling, and with ten other seeds. Run it on two
-systems and compare the files. The seeds only describe noise: none of them is ever selected.
+Trains with different thread counts, without random row/column sampling, and with ten other
+seeds. Run it on two systems and compare the files. The seeds only describe noise: none of them
+is ever selected.
 """
 
 import hashlib

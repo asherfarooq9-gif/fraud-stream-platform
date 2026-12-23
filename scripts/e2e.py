@@ -1,7 +1,8 @@
 """End-to-end proof against the real stack. Linux only: it sends SIGKILL from the host with sudo.
 
 Start the stack with `docker compose up -d`, then run `python scripts/e2e.py`.
-Writes out/e2e.json and exits with status 1 if any check fails. It can be run again without a reset.
+Writes out/e2e.json by default and exits with status 1 if any check fails.
+It can be run again without a reset.
 """
 
 import argparse

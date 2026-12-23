@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+rule_files: [alerts.yml]
+scrape_configs:
+  - job_name: consumer
+    dns_sd_configs: # finds every replica
+      - { names: [consumer], type: A, port: 9100, refresh_interval: 5s }
+  - job_name: api
+    static_configs: [{ targets: ["api:8000"] }]
+  - job_name: redpanda
+    metrics_path: /public_metrics
+    static_configs: [{ targets: ["redpanda:9644"] }]

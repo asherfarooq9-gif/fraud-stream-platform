@@ -1,0 +1,122 @@
+name: fraudstream
+
+x-app: &app
+  build: .
+  image: fraudstream:local
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  stop_grace_period: 30s
+  mem_limit: 512m
+
+services:
+  redpanda:
+    image: redpandadata/redpanda:v26.2.8@sha256:4c1941bf2ed85373bca4fc1a290b0462738e0ef2369c018ef006e56461f77f5d
+    command:
+      - redpanda
+      - start
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+      - --rpc-addr=redpanda:33145
+      - --advertise-rpc-addr=redpanda:33145
+      - --mode=dev-container # single node, for local use only
+      - --smp=1
+      - --memory=1G
+      - --set=redpanda.auto_create_topics_enabled=false
+    ports: ["127.0.0.1:19092:19092"]
+    volumes: ["redpanda:/var/lib/redpanda/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  topics:
+    image: redpandadata/redpanda:v26.2.8@sha256:4c1941bf2ed85373bca4fc1a290b0462738e0ef2369c018ef006e56461f77f5d
+    entrypoint: ["/bin/bash", "-ec"]
+    # LogAppendTime: the broker stamps every message, so latency is measured with one clock.
+    command:
+      - >-
+        rpk topic create payments decisions payments.dlq --if-not-exists
+        --partitions 6 -X brokers=redpanda:9092
+        -c message.timestamp.type=LogAppendTime -c retention.ms=604800000
+    depends_on:
+      redpanda: { condition: service_healthy }
+
+  redis:
+    image: redis:8.2.13-alpine@sha256:c2f846a0f0768d6b8049518442de3de14b71e07e12a1450fcb2573602ac0dcf3
+    # noeviction: silently dropping a saved decision would break deduplication.
+    # When memory is full, writes fail and the app switches to degraded mode instead.
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 512mb
+      - --maxmemory-policy
+      - noeviction
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    volumes: ["redis:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  consumer:
+    <<: *app
+    deploy: { replicas: 2 }
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:9100/readyz', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    depends_on:
+      topics: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  api:
+    <<: *app
+    command: ["python", "-m", "fraudstream.api"]
+    environment:
+      API_KEY: ${API_KEY:?set API_KEY}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    depends_on:
+      redis: { condition: service_healthy }
+
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./ops/prometheus:/etc/prometheus:ro
+      - prometheus:/prometheus
+
+  grafana:
+    image: grafana/grafana:13.4.1-slim@sha256:71d6021847b5a4699e9cc1559a90325e978189fff475cd5008d8e7be248dfe91
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?set GRAFANA_PASSWORD}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus]
+
+volumes:
+  redpanda:
+  redis:
+  prometheus:

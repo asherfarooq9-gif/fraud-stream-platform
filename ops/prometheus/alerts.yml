@@ -1,0 +1,40 @@
+groups:
+  - name: fraudstream
+    rules:
+      # Lag is computed from the broker's numbers, so it still works when every consumer is dead.
+      - record: fraudstream:broker_lag
+        expr: |
+          sum(
+            max by (redpanda_topic, redpanda_partition) (redpanda_kafka_max_offset{redpanda_topic="payments"})
+            - on (redpanda_topic, redpanda_partition)
+            max by (redpanda_topic, redpanda_partition) (redpanda_kafka_consumer_group_committed_offset{redpanda_group="fraud-scorer", redpanda_topic="payments"})
+          )
+      - alert: NoConsumerRunning
+        expr: (sum(up{job="consumer"}) or vector(0)) == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations: { summary: "No consumer is running; payments are queueing in Kafka" }
+      - alert: ConsumerLagHigh
+        expr: fraudstream:broker_lag > 5000
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "{{ $value }} payments are waiting for a decision" }
+      - alert: SlowDecisions
+        expr: histogram_quantile(0.99, sum by (le) (rate(fraudstream_end_to_end_seconds_bucket[5m]))) > 1
+        for: 2m
+        labels: { severity: warning }
+        annotations: { summary: "p99 time from payment to decision is above 1 second" }
+      - alert: DegradedMode
+        expr: min by (job) (fraudstream_redis_up) == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations: { summary: "Redis is unavailable: velocity rule and deduplication are off" }
+      - alert: DeadLetters
+        expr: sum(increase(fraudstream_dead_letters_total[5m])) > 0
+        labels: { severity: warning }
+        annotations: { summary: "Payments were sent to the dead-letter topic" }
+      - alert: FeatureDrift
+        expr: max by (feature) (fraudstream_feature_psi) > 0.25
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "{{ $labels.feature }} no longer looks like the training data" }

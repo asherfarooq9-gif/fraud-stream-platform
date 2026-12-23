@@ -1,0 +1,45 @@
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - name: consumers dead while payments keep arriving
+    interval: 15s
+    input_series:
+      - series: 'redpanda_kafka_max_offset{redpanda_topic="payments",redpanda_partition="0"}'
+        values: "10000+0x20"
+      - series: 'redpanda_kafka_consumer_group_committed_offset{redpanda_group="fraud-scorer",redpanda_topic="payments",redpanda_partition="0"}'
+        values: "1000+0x20"
+    promql_expr_test:
+      - { expr: "fraudstream:broker_lag", eval_time: 1m, exp_samples: [{ labels: "fraudstream:broker_lag", value: 9000 }] }
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ConsumerLagHigh
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: "9000 payments are waiting for a decision" }
+      - eval_time: 3m
+        alertname: NoConsumerRunning
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: "No consumer is running; payments are queueing in Kafka" }
+  - name: healthy system raises nothing
+    interval: 15s
+    input_series:
+      - { series: 'up{job="consumer",instance="a"}', values: "1x20" }
+      - { series: 'fraudstream_redis_up{job="consumer"}', values: "1x20" }
+      - { series: 'fraudstream_dead_letters_total{kind="invalid"}', values: "3x20" }
+      - { series: 'fraudstream_feature_psi{feature="V1"}', values: "0.1x20" }
+    alert_rule_test:
+      - { eval_time: 4m, alertname: NoConsumerRunning, exp_alerts: [] }
+      - { eval_time: 4m, alertname: DegradedMode, exp_alerts: [] }
+      - { eval_time: 4m, alertname: DeadLetters, exp_alerts: [] }
+      - { eval_time: 4m, alertname: FeatureDrift, exp_alerts: [] }
+  - name: redis outage
+    interval: 15s
+    input_series:
+      - { series: 'fraudstream_redis_up{job="consumer"}', values: "1 0x20" }
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: DegradedMode
+        exp_alerts:
+          - exp_labels: { severity: critical, job: consumer }
+            exp_annotations: { summary: "Redis is unavailable: velocity rule and deduplication are off" }

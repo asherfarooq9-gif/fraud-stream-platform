@@ -245,7 +245,9 @@ def run_redelivery(seen: Observer, wanted: list[str]) -> Any:
     compose("stop", "consumer")
     wait_for("the consumer group to be empty", rewind_group)
     compose("start", "consumer")
-    expected = before + len(wanted)
+    # Count stored messages, not payments: the deliberate duplicates are processed again too.
+    messages = sum(len(seen.payments[e]) for e in wanted)
+    expected = before + messages
     wait_for(
         "every payment to be processed again",
         lambda: exactly_one_decision(wanted, seen.decisions)["repeated_copies"] >= expected,
@@ -253,7 +255,9 @@ def run_redelivery(seen: Observer, wanted: list[str]) -> Any:
     )
     after = exactly_one_decision(wanted, seen.decisions)
     return {
-        "payments_processed_again": after["repeated_copies"] - before,
+        "payments": len(wanted),
+        "messages_stored": messages,
+        "messages_processed_again": after["repeated_copies"] - before,
         "changed_decisions": after["conflicting"],
     }
 
@@ -314,7 +318,8 @@ def verdicts(r: dict[str, Any]) -> dict[str, bool]:
         "every_event_has_a_decision": crash["missing"] == 0,
         "no_event_has_two_different_decisions": crash["conflicting"] == 0,
         "processing_everything_again_changes_nothing": r["redelivery"]["changed_decisions"] == 0
-        and r["redelivery"]["payments_processed_again"] >= WARM_UP + LATENCY + BURST + CRASH,
+        and r["redelivery"]["messages_processed_again"]
+        >= WARM_UP + LATENCY + BURST + CRASH + DUPLICATES,
         "every_kill_hit_a_running_stream": len(crash["kills"]) == KILLS
         and all(k["sent"] < CRASH for k in crash["kills"]),
         "docker_restarted_the_consumer_each_time": crash["container_restarts"] == KILLS,

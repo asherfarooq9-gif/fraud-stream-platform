@@ -1,0 +1,117 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.12.18"
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { version: "${{ env.UV_VERSION }}", enable-cache: true }
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run mypy
+      - name: Known vulnerabilities in dependencies
+        run: |
+          uv export -q --locked --no-emit-project -o /tmp/requirements.txt
+          uv run pip-audit -r /tmp/requirements.txt --disable-pip
+      - name: Alert rules
+        run: |
+          image=$(docker compose --env-file .env.example config --format json | jq -r .services.prometheus.image)
+          promtool() { docker run --rm -v "$PWD/ops/prometheus:/rules:ro" -w /rules --entrypoint promtool "$image" "$@"; }
+          promtool check config prometheus.yml
+          promtool test rules alerts_test.yml
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { version: "${{ env.UV_VERSION }}", enable-cache: true }
+      - run: uv sync --locked
+      - run: uv run pytest --cov
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Scan the whole history
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro"
+          zricethezav/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9
+          git /repo --redact --no-banner
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          load: true
+          tags: fraudstream:local
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Runs as non-root on a read-only disk and can load the model
+        run: |
+          test "$(docker run --rm fraudstream:local id -u)" = 10001
+          docker run --rm --read-only --network none fraudstream:local python -c \
+            "from pathlib import Path; from fraudstream.model import FraudModel; print(FraudModel.load(Path('models')).version)"
+          docker image inspect -f '{{.Size}}' fraudstream:local
+
+  end-to-end:
+    needs: [lint, test, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { version: "${{ env.UV_VERSION }}", enable-cache: true }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/creditcard.pq
+          key: openml-1597-b7efcb35
+      - run: uv sync --locked
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          load: true
+          tags: fraudstream:local
+          cache-from: type=gha
+      - name: Model metrics can be reproduced from the raw data
+        run: uv run python scripts/check_reproducible.py
+      - name: Start the stack
+        run: docker compose --env-file .env.example up -d --no-build
+      - name: Kill consumers, stop Redis, and check every decision
+        run: uv run python scripts/e2e.py
+      - name: Logs
+        if: failure()
+        run: |
+          docker compose --env-file .env.example ps -a
+          docker compose --env-file .env.example logs --no-color --tail 40
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: e2e-report, path: reports/e2e.json, if-no-files-found: ignore }

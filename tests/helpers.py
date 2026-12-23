@@ -46,6 +46,7 @@ class FakeMessage:
     offset_: int
     partition_: int = 0
     error_: Any = None
+    appended_ms: int = 1_000_000  # the same moment as make_txn's event_time
 
     def topic(self) -> str:
         return "payments"
@@ -63,7 +64,7 @@ class FakeMessage:
         return self.error_
 
     def timestamp(self) -> tuple[int, int]:
-        return (2, 1)
+        return (2, self.appended_ms)
 
 
 class SimulatedCrash(BaseException):

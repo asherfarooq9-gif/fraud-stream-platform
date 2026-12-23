@@ -8,6 +8,7 @@ from pydantic_settings import BaseSettings
 
 from fraudstream.engine import DecisionEngine, VelocityLimits
 from fraudstream.model import FraudModel
+from fraudstream.schemas import MAX_CLOCK_SKEW
 from fraudstream.store import RedisStore, connect
 
 
@@ -15,7 +16,8 @@ class EngineSettings(BaseSettings):
     redis_url: SecretStr
     model_dir: Path = Path("models")
     log_level: str = "INFO"
-    velocity_window_seconds: Annotated[int, Field(gt=0)] = 600
+    # At least the clock skew: Redis keeps twice the window behind the newest accepted payment.
+    velocity_window_seconds: Annotated[int, Field(ge=MAX_CLOCK_SKEW)] = 600
     velocity_max_count: Annotated[int, Field(gt=0)] = 5
     velocity_max_amount: Annotated[float, Field(gt=0)] = 5000.0
     # Longer than the 7-day topic retention, so any payment that can be replayed is still known.

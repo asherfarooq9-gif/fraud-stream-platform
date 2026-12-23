@@ -69,7 +69,10 @@ class BatchProcessor:
         valid: list[tuple[Message, Transaction]] = []
         for message in messages:
             try:
-                txn = Transaction.model_validate_json(message.value() or b"")
+                txn = Transaction.model_validate_json(
+                    message.value() or b"",
+                    context={"received_at": message.timestamp()[1] / 1000},
+                )
             except ValidationError as error:
                 self._dead_letter(message, "invalid", _describe(error))
             else:

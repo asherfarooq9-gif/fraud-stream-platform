@@ -5,7 +5,7 @@ from prometheus_client import REGISTRY
 from fraudstream.engine import DecisionEngine, VelocityLimits
 from fraudstream.processor import BatchProcessor, PoisonLimitError, PublishError
 from fraudstream.schemas import Transaction
-from fraudstream.store import RedisStore
+from fraudstream.store import RedisStore, StoreUnavailableError
 from helpers import (
     FakeMessage,
     FakeProducer,
@@ -150,3 +150,35 @@ def test_drift_is_exported_after_a_full_window(engine: DecisionEngine) -> None:
 
     value = REGISTRY.get_sample_value("fraudstream_feature_psi", {"feature": "V5"})
     assert value is not None and value > 0.25
+
+
+def test_a_payment_from_the_future_is_refused_and_cannot_empty_the_velocity_window(
+    engine: DecisionEngine,
+) -> None:
+    producer = FakeProducer()
+    processor = _processor(engine, producer)
+    future = make_txn("future").model_copy(update={"event_time": 9_000.0})
+
+    processor.process(messages(*(make_txn(f"e{i}") for i in range(3)), future))
+    processor.process(messages(make_txn("e3")))
+
+    assert [m["key"] for m in producer.sent if m["topic"] == "dlq"] == ["payments/0/3"]
+    assert producer.values("decisions")[-1]["velocity"]["count"] == 4
+
+
+def test_known_limit_a_decision_that_could_not_be_saved_may_change_on_redelivery(
+    engine: DecisionEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Documents the README limit: Redis fails between lookup and save, and nothing crashes."""
+    producer, batch = FakeProducer(), messages(make_txn("a"))
+    with monkeypatch.context() as broken:
+
+        def unavailable(_: object) -> None:
+            raise StoreUnavailableError
+
+        broken.setattr(engine.store, "save", unavailable)
+        _processor(engine, producer).process(batch)
+    _processor(engine, producer).process(batch)
+
+    first, second = producer.values("decisions")
+    assert (first["degraded"], second["degraded"]) == (True, False)

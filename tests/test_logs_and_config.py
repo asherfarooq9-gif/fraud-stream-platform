@@ -3,9 +3,11 @@ import logging
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from fraudstream.config import ConsumerSettings
 from fraudstream.logs import JsonFormatter
+from fraudstream.schemas import MAX_CLOCK_SKEW
 from helpers import make_txn
 
 
@@ -35,3 +37,12 @@ def test_real_model_and_real_redis_client_degrade_when_nothing_is_listening(
 
     assert decision.degraded
     assert 0 <= decision.score <= 1
+
+
+def test_velocity_window_must_cover_the_allowed_clock_skew(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REDIS_URL", "redis://x")
+    monkeypatch.setenv("KAFKA_BROKERS", "x:1")
+    monkeypatch.setenv("VELOCITY_WINDOW_SECONDS", str(MAX_CLOCK_SKEW - 1))
+
+    with pytest.raises(ValidationError, match="velocity_window_seconds"):
+        ConsumerSettings()

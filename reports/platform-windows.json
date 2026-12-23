@@ -1,0 +1,96 @@
+{
+  "system": "Windows",
+  "as_shipped": {
+    "trees": 369,
+    "scores_sha256": "260b64f3ab9cffd6",
+    "pr_auc": 0.7714781567145726,
+    "recall_at_fpr_budget": 0.8108108108108109
+  },
+  "sampling_by_threads": {
+    "1": {
+      "trees": 115,
+      "scores_sha256": "a2579b221ed66dde",
+      "pr_auc": 0.7993733523562743,
+      "recall_at_fpr_budget": 0.8108108108108109
+    },
+    "2": {
+      "trees": 45,
+      "scores_sha256": "7b85ccf48bf56102",
+      "pr_auc": 0.767910649114229,
+      "recall_at_fpr_budget": 0.8108108108108109
+    },
+    "4": {
+      "trees": 192,
+      "scores_sha256": "7b0aae6dde2817ab",
+      "pr_auc": 0.7947604737176267,
+      "recall_at_fpr_budget": 0.7972972972972973
+    }
+  },
+  "sampling_with_ten_seeds": {
+    "pr_auc_min": 0.7258690387338157,
+    "pr_auc_max": 0.7967089243367039,
+    "pr_auc_std": 0.022070011203105477,
+    "runs": [
+      {
+        "trees": 35,
+        "scores_sha256": "2b301d4f4b7cba32",
+        "pr_auc": 0.7666607586387106,
+        "recall_at_fpr_budget": 0.7837837837837838
+      },
+      {
+        "trees": 129,
+        "scores_sha256": "306782aa4969a570",
+        "pr_auc": 0.7922193250043844,
+        "recall_at_fpr_budget": 0.8108108108108109
+      },
+      {
+        "trees": 49,
+        "scores_sha256": "2e82b2c7a8a4ea3b",
+        "pr_auc": 0.7864955338992088,
+        "recall_at_fpr_budget": 0.8108108108108109
+      },
+      {
+        "trees": 33,
+        "scores_sha256": "478031626351ad44",
+        "pr_auc": 0.7691340910717296,
+        "recall_at_fpr_budget": 0.7702702702702703
+      },
+      {
+        "trees": 10,
+        "scores_sha256": "930799c30281f383",
+        "pr_auc": 0.7258690387338157,
+        "recall_at_fpr_budget": 0.7297297297297297
+      },
+      {
+        "trees": 31,
+        "scores_sha256": "9398bf9dd38e2e18",
+        "pr_auc": 0.7587738358638266,
+        "recall_at_fpr_budget": 0.7567567567567568
+      },
+      {
+        "trees": 51,
+        "scores_sha256": "da8d5f1a87b7484b",
+        "pr_auc": 0.7930628968703198,
+        "recall_at_fpr_budget": 0.8108108108108109
+      },
+      {
+        "trees": 172,
+        "scores_sha256": "fa23ce441b430fd9",
+        "pr_auc": 0.7917386524166454,
+        "recall_at_fpr_budget": 0.7972972972972973
+      },
+      {
+        "trees": 75,
+        "scores_sha256": "0c08960eecd3fc1a",
+        "pr_auc": 0.7861627590629202,
+        "recall_at_fpr_budget": 0.7837837837837838
+      },
+      {
+        "trees": 351,
+        "scores_sha256": "f2e684dd6a19361d",
+        "pr_auc": 0.7967089243367039,
+        "recall_at_fpr_budget": 0.8108108108108109
+      }
+    ]
+  }
+}

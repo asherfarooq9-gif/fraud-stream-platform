@@ -5,41 +5,77 @@
     "events_per_second_sent": 200,
     "milliseconds": {
       "p50": 1.0,
-      "p95": 60.0,
-      "p99": 70.0,
-      "max": 84.0
-    }
+      "p95": 21.0,
+      "p99": 73.01000000000022,
+      "max": 121.0
+    },
+    "repeated_copies": 0,
+    "stage_milliseconds": {
+      "whole_path": {
+        "p50": 2.2541,
+        "p95": 24.2714,
+        "p99": 76.6235
+      },
+      "redis_and_scoring_per_batch": {
+        "p50": 0.6319,
+        "p95": 2.3777,
+        "p99": 4.4826
+      },
+      "broker_write_request": {
+        "p50": 0.1275,
+        "p95": 0.2423,
+        "p99": 0.2525
+      }
+    },
+    "host_cpu_busy": 0.642,
+    "stalls": [
+      {
+        "at_second": 1.0,
+        "payments": 111,
+        "worst_ms": 93
+      },
+      {
+        "at_second": 2.0,
+        "payments": 1,
+        "worst_ms": 26
+      },
+      {
+        "at_second": 6.2,
+        "payments": 143,
+        "worst_ms": 121
+      }
+    ]
   },
   "throughput": {
     "backlog": 20000,
-    "seconds": 1.465,
-    "decisions_per_second": 13652
+    "seconds": 1.451,
+    "decisions_per_second": 13784
   },
   "crash": {
     "kills": [
       {
-        "sent": 7242,
-        "decided": 7173
+        "sent": 4114,
+        "decided": 0
       },
       {
-        "sent": 11506,
-        "decided": 11378
+        "sent": 8489,
+        "decided": 8404
       },
       {
-        "sent": 15740,
-        "decided": 15697
+        "sent": 12817,
+        "decided": 12730
       },
       {
-        "sent": 20021,
-        "decided": 19906
+        "sent": 16547,
+        "decided": 16380
       },
       {
-        "sent": 24279,
-        "decided": 24083
+        "sent": 20360,
+        "decided": 20251
       },
       {
-        "sent": 28543,
-        "decided": 28536
+        "sent": 24588,
+        "decided": 24533
       }
     ],
     "container_restarts": 6,
@@ -49,7 +85,7 @@
     "events": 30000,
     "missing": 0,
     "conflicting": 0,
-    "repeated_copies": 1002
+    "repeated_copies": 1000
   },
   "redelivery": {
     "payments": 57000,
@@ -62,7 +98,8 @@
     "degraded_decisions_during_outage": 1000,
     "api_ready_during_outage": true,
     "events_after_recovery": 500,
-    "degraded_decisions_after_recovery": 0
+    "degraded_decisions_after_recovery": 0,
+    "outage_decisions_changed_when_sent_again": 1000
   },
   "api": {
     "status": 200,
@@ -70,9 +107,14 @@
     "status_without_key": 401
   },
   "monitoring": {
+    "alerts_fired": [
+      "ConsumerCrashLoop",
+      "DeadLetters",
+      "DegradedMode"
+    ],
     "targets_up": {
-      "redpanda": 1,
       "api": 1,
+      "redpanda": 1,
       "consumer": 2
     },
     "broker_lag_at_end": 0.0,

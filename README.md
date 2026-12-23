@@ -36,18 +36,24 @@ every message: it moves the consumers' position back to zero and lets them proce
 
 ### Speed
 
-Same command. Three CI runs of the same application code gave quite different times, so all three are shown:
+Same command. CI runs of the same application code gave quite different times, so six are shown, not the best one:
 
 | Run | p50 | p95 | p99 | Clearing a backlog of 20,000 |
 |---|---|---|---|---|
 | [51429195914](reports/e2e.json) | 1 ms | 60 ms | 70 ms | 13,652 decisions/s |
-| [51428111160](reports/earlier-runs/run-51428111160.json) | 2 ms | 8 ms | 21 ms | 12,666 decisions/s |
-| [51426931505](reports/earlier-runs/run-51426931505.json) | 6 ms | 130 ms | 227 ms | 8,869 decisions/s |
+| [51428111160](reports/other-runs/run-51428111160.json) | 2 ms | 8 ms | 21 ms | 12,666 decisions/s |
+| [51426931505](reports/other-runs/run-51426931505.json) | 6 ms | 130 ms | 227 ms | 8,869 decisions/s |
+| [51430414045](reports/other-runs/run-51430414045.json) (failed, see below) | 2 ms | 28 ms | 40 ms | 12,430 decisions/s |
+| [51431654204, first](reports/other-runs/run-51431654204-attempt1.json) | 3 ms | 84 ms | 160 ms | 8,707 decisions/s |
+| [51431654204, second](reports/other-runs/run-51431654204-attempt2.json) | 8 ms | 191 ms | 329 ms | 8,503 decisions/s |
 
 Latency is the time between two broker timestamps, payment stored and decision stored, for 6,000 payments at
 200 per second with no crash in progress. The backlog speed is for two consumers, from the first to the last
 decision, without start-up time. I have not investigated what causes the slow p95; the broker, Redis,
 the consumers, monitoring and the test script all share two CPUs.
+
+Run 51430414045 failed one check of the test script itself: kills were timed by a clock, and the last two came
+after the stream had ended. No payment was lost or changed. Kills now follow the number of payments sent.
 
 ### Model
 

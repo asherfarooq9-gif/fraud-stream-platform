@@ -34,7 +34,7 @@ PROMETHEUS = "http://localhost:9090"
 TOPICS = ("payments", "decisions", "payments.dlq")
 WARM_UP, LATENCY, BURST, CRASH, OUTAGE, RECOVERY = 1000, 6000, 20_000, 30_000, 1000, 500
 LATENCY_RATE, CRASH_RATE = 200, 1000
-KILLS, DUPLICATES, CORRUPT = 6, 1000, 25
+KILLS, KILL_EVERY, DUPLICATES, CORRUPT = 6, 4000, 1000, 25
 
 
 @dataclass(frozen=True)
@@ -202,13 +202,17 @@ def run_crash(seen: Observer, events: list[Transaction]) -> Any:
         kwargs={"on_sent": lambda n: sent.__setitem__(0, n)},
     )
     restarts_before = sum(int(inspect(c, ".RestartCount")) for c in consumers())
+    corrupter = threading.Thread(target=send_corrupt)
     sender.start()
-    send_corrupt()
+    corrupter.start()
     for i in range(KILLS):
-        time.sleep(4)
+        # Tied to progress, not to a clock: a slow machine must not push a kill past the end.
+        target = (i + 1) * KILL_EVERY
+        wait_for(f"{target} payments sent", lambda target=target: sent[0] >= target)
         if sigkill(consumers()[i % 2]):
             kills.append({"sent": sent[0], "decided": seen.decided(wanted)})
     sender.join()
+    corrupter.join()
     wait_for("crash phase", lambda: seen.decided(wanted) == len(wanted), 180)
     wait_for("dead letters", lambda: len(set(seen.dead)) >= CORRUPT)
     time.sleep(5)  # let any late repeated copies arrive before judging

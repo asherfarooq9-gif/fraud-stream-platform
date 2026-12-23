@@ -1,0 +1,3 @@
+* text=auto eol=lf
+models/model.json -text
+uv.lock linguist-generated

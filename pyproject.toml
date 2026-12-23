@@ -1,0 +1,70 @@
+[project]
+name = "fraudstream"
+version = "0.1.0"
+description = "Real-time card payment scoring: Kafka, Redis, XGBoost, FastAPI"
+requires-python = "==3.11.*"
+license = "MIT"
+dependencies = [
+  "confluent-kafka",
+  "fastapi",
+  "numpy",
+  "prometheus-client",
+  "pydantic",
+  "pydantic-settings",
+  "redis",
+  "uvicorn",
+  "xgboost-cpu",
+]
+
+[dependency-groups]
+train = ["pandas", "pyarrow", "scikit-learn"]
+dev = [
+  { include-group = "train" },
+  "fakeredis[lua]",
+  "httpx2",
+  "mypy",
+  "pandas-stubs",
+  "pip-audit",
+  "pytest",
+  "pytest-cov",
+  "ruff",
+]
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fraudstream"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "N", "S", "SIM", "RUF", "C90", "PL", "T20", "BLE"]
+ignore = ["PLR2004", "N806", "N803"]
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106", "S310", "PLR0913"]
+"scripts/*" = ["T20", "S603", "S607", "S310"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+plugins = ["pydantic.mypy"]
+[[tool.mypy.overrides]]
+module = ["confluent_kafka.*", "sklearn.*", "xgboost.*", "pyarrow.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests", "scripts"]
+addopts = "--strict-markers -ra"
+filterwarnings = ["error::DeprecationWarning:fraudstream"]
+markers = ["integration: needs the real Docker stack (runs in CI)"]
+
+[tool.coverage.run]
+source = ["src/fraudstream"]
+branch = false
+[tool.coverage.report]
+fail_under = 80
+show_missing = true

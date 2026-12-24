@@ -11,6 +11,25 @@ working; the [outage gap](#limits) is measured below.
 > card in a short time), and **no accuracy is claimed for that rule**. This is a portfolio project: it has
 > no users and has never been deployed.
 
+## Status
+
+**What I ran:**
+
+- Lint, type check, tests, a dependency security check, and a scan for secrets.
+- The full stack in GitHub Actions: payments scored while consumers were killed and Redis was stopped, then a broken version that the check must catch.
+- A check that the model results can be rebuilt from the raw data.
+
+**What I did not run:**
+
+- No deployment and no users.
+- No broker failure. One Kafka broker and one Redis on one machine.
+- The Redis outage gap is measured but not fixed: a payment sent again can get a second, different decision. See [Limits](#limits).
+
+**What still needs real data or real keys:**
+
+- Recent payment data with true outcomes. The data here is from 2013.
+- Real card ids. The ones here are made up, so the velocity rule has no accuracy claim.
+
 ## Measured results
 
 ### Crash test
